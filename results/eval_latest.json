@@ -3,15 +3,16 @@
     "policy": "Naive Unstratified (Round-Robin Frontier)",
     "cost_per_workflow": 1.08,
     "prefix_cache_hit_pct": 0.0,
-    "gateway_overhead_p99_ms": 0.04,
+    "gateway_overhead_p99_ms": 0.072,
     "sla_preservation_pct": 42.0,
     "status": "Unpartitioned HTTP 429"
   },
   {
     "policy": "Canonicalized Prefix + Sticky Frontier",
     "cost_per_workflow": 0.416,
+    "cost_reduction_pct": 61.5,
     "prefix_cache_hit_pct": 90.0,
-    "gateway_overhead_p99_ms": 0.01,
+    "gateway_overhead_p99_ms": 0.055,
     "sla_preservation_pct": 42.0,
     "status": "Unpartitioned HTTP 429"
   },
@@ -20,7 +21,7 @@
     "cost_per_workflow": 0.209,
     "cost_reduction_pct": 80.7,
     "prefix_cache_hit_pct": 90.0,
-    "gateway_overhead_p99_ms": 0.03,
+    "gateway_overhead_p99_ms": 0.011,
     "sla_preservation_pct": 100.0,
     "status": "100% Tier-2 Preempted"
   }

@@ -4,21 +4,21 @@
 *A hands-on architectural reference implementation evaluating LLM inference routing unit economics, transformer KV prefix cache locality, and quota isolation on synthetic multi-step agent benchmarks.*
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Cost Reduction: -80.7%](https://img.shields.io/badge/workflow%20cost--reduction--80.7%25-brightgreen.svg)](#2-benchmark-results-make-eval)
+[![Synthetic Cost Reduction: -80.7%](https://img.shields.io/badge/synthetic%20cost%20reduction--80.7%25-brightgreen.svg)](#2-benchmark-results-make-eval)
 [![Prefix Cache Hit: 90.0%](https://img.shields.io/badge/KV%20cache%20hit-90.0%25-purple.svg)](#2-benchmark-results-make-eval)
-[![Gateway Overhead: 0.02ms p99](https://img.shields.io/badge/p99%20overhead-0.02ms-orange.svg)](#2-benchmark-results-make-eval)
+[![In-Process Overhead: <0.1ms p99](https://img.shields.io/badge/in--process%20overhead-%3C0.1ms%20p99-orange.svg)](#2-benchmark-results-make-eval)
 [![Tier-0 SLA: 100%](https://img.shields.io/badge/Tier--0%20SLA-100%25%20preserved-teal.svg)](#2-benchmark-results-make-eval)
 
 ---
 
-## Executive Summary: Architecture & Economic Impact
+## System Overview
 
-| Dimension | Architectural Implementation & Strategic Value |
+| Dimension | Architectural Implementation & Value |
 | :--- | :--- |
-| **The Business Problem** | **Unbounded Inference Spend & Noisy-Neighbor Outages:** Enterprise LLM deployments scaling across dozens of product teams suffer from runaway token costs caused by accidental KV prefix cache invalidation (+159% spend), noisy-neighbor batch jobs exhausting shared cloud TPM quotas (HTTP 429 brownouts on Tier-0 services), and unbounded agent tool-retry storms. |
-| **The Architectural Invariant** | **Deterministic Prefix Stratification & Tier-0 Preemption:** DISPATCH enforces a strict 3-Block Prompt Contract (immutable sorted tool schemas, HMAC-isolated session context, and tail-appended dynamic turns) paired with sticky SHA-256 worker routing, sub-25ms sliding-window circuit breakers, and automatic preemption of Tier-2 batch traffic when global pool utilization crosses 80%. |
-| **Synthetic Benchmark Results** | **68–80% Synthetic Workflow Cost Reduction (`make eval`):** Evaluated across 50 synthetic 10-step agent workflows, reducing modeled 10-step workflow cost from $1.080 to **$0.209 (-80.7%)**, sustaining a **90.0% prefix cache hit ratio**, and preserving **100% Tier-0 availability** under simulated batch floods at **0.02 ms** p99 gateway overhead. |
-| **The Paved Road** | **Zero-Friction SDK & Gateway Proxy:** Product teams adopt FinOps governance and multi-model resilience via a drop-in `GatewayClient` without rewriting agent business logic. Enforces per-tenant chargeback attribution and hard per-workflow dollar ceilings automatically. |
+| **The Problem** | **Unbounded Inference Spend & Noisy-Neighbor Outages:** Multi-team LLM deployments suffer from avoidable token costs caused by accidental KV prefix cache invalidation (+159% spend), batch jobs exhausting shared cloud TPM quotas (HTTP 429 brownouts on Tier-0 services), and unbounded agent tool-retry storms. |
+| **The Architectural Invariant** | **Deterministic Prefix Stratification & Tier-0 Preemption:** DISPATCH enforces a 3-Block Prompt Contract (immutable sorted tool schemas, HMAC-isolated session context, and tail-appended dynamic turns) paired with sticky SHA-256 worker routing, sliding-window circuit breakers, and automatic preemption of Tier-2 batch traffic when global pool utilization crosses 80%. |
+| **Synthetic Benchmark Results** | **68–80% Modeled Workflow Cost Reduction (`make eval`):** Evaluated across 50 synthetic 10-step agent workflows, reducing modeled 10-step workflow cost from $1.080 to **$0.209 (-80.7%)**, sustaining a **90.0% prefix cache hit ratio**, and preserving **100% Tier-0 availability** under simulated batch floods with **< 0.1 ms** in-process gateway overhead. |
+| **Adoption Pattern** | **Zero-Friction SDK & Gateway Proxy:** Product teams adopt FinOps controls and multi-model failover via a drop-in `GatewayClient` without rewriting agent business logic. Enforces per-tenant chargeback attribution and hard per-workflow dollar ceilings automatically. |
 
 ---
 
@@ -69,11 +69,13 @@ Incoming Agent Request (Tenant Header + Priority Tier + Payload)
 
 Evaluated across 50 representative 10-step operations agent workflows (20,000-token system/tool prefix, 2,000-token dynamic input, 1,000-token output per step) under standard frontier pricing ($4.00/M input, $20.00/M output, $5.00/M cache write, $0.20/M cache read) and compact tier pricing ($0.30/M input, $1.20/M output):
 
-| Gateway Policy | Cost / 10-Step Workflow | Prefix Cache Hit Ratio | Gateway Overhead (p99) | Tier-0 SLA Preservation Under Batch Flood |
+| Gateway Policy | Cost / 10-Step Workflow | Prefix Cache Hit Ratio | In-Process Overhead (p99) | Tier-0 SLA Preservation Under Batch Flood |
 | :--- | :--- | :--- | :--- | :--- |
-| **Naive Unstratified (Round-Robin Frontier)** | $1.080 | 0.0% | 0.07 ms | 42.0% (Unpartitioned HTTP 429) |
-| **Canonicalized Prefix + Sticky Frontier** | $0.416 (-61.5%) | 90.0% | 0.07 ms | 42.0% (Unpartitioned HTTP 429) |
-| **DISPATCH Control Plane (Full)** | **$0.209 (-80.7%)** | **90.0%** | **0.02 ms** | **100.0% (100% Tier-2 Preempted)** |
+| **Naive Unstratified (Round-Robin Frontier)** | $1.080 | 0.0% | < 0.1 ms | 42.0% (Unpartitioned HTTP 429) |
+| **Canonicalized Prefix + Sticky Frontier** | $0.416 (-61.5%) | 90.0% | < 0.1 ms | 42.0% (Unpartitioned HTTP 429) |
+| **DISPATCH Control Plane (Full)** | **$0.209 (-80.7%)** | **90.0%** | **< 0.1 ms** | **100.0% (100% Tier-2 Preempted)** |
+
+*Measurement note: Overhead measures local Python canonicalization, HMAC routing key hashing, and token-bucket checks in-process (excluding upstream model API network RTT).*
 
 ---
 
@@ -103,7 +105,7 @@ response = client.execute_workflow(
 dispatch/
 ├── Makefile                           # Automation targets (make eval, make test)
 ├── requirements.txt                   # Core runtime dependencies
-├── README.md                          # Executive reference documentation
+├── README.md                          # Architecture & prototype documentation
 ├── THREAT_MODEL.md                    # Multi-tenant security architecture & compliance boundaries
 ├── DECISION_LOG.md                    # Architectural Decision Records (ADRs)
 ├── data/
@@ -164,24 +166,9 @@ Consider an enterprise workload processing **100 million input tokens and 20 mil
 
 ---
 
-## 7. Mathematical Canary Governance: The Blast Radius Index ($BRI$)
+## 7. FinOps Attribution & Unit-Cost Chargeback
 
-For agentic workloads, platform SRE teams can gate CI/CD canary deployments using a composite Blast Radius Index ($BRI$) computed over OpenTelemetry span links during a 5% traffic shadow or canary window:
-
-$$BRI = \sum_{s \in \text{Services}} w_s \cdot \Delta \text{Err}_s + \alpha \cdot \max\left(0, \frac{C_{\text{canary}} - C_{\text{baseline}}}{C_{\text{baseline}}}\right) + \beta \cdot \frac{R_{\text{tool}}}{R_{\text{max}}}$$
-
-Where:
-* $w_s$ is the criticality weight of downstream microservice $s$ ($w = 5.0$ for Tier-0 payment/auth services; $w = 1.0$ for internal reporting).
-* $\Delta \text{Err}_s$ is the absolute increase in 4xx/5xx error rates on service $s$ during the canary window.
-* $C_{\text{canary}}$ and $C_{\text{baseline}}$ represent mean token cost per workflow in canary vs. production baseline ($\alpha = 2.0$).
-* $R_{\text{tool}}$ is the observed P95 tool-retry count per workflow against maximum allowed retry budget $R_{\text{max}}$ ($\beta = 1.5$).
-* **Stop-Ship Threshold:** $BRI \ge 1.0$ automatically halts rollout, shifts 100% of traffic back to the pinned version artifact, and attaches offending trace IDs to the pull request.
-
----
-
-## 8. Executive FinOps Attribution & Unit-Cost Chargeback
-
-| FinOps Metric | Formula / Definition | Executive Action Trigger |
+| FinOps Metric | Formula / Definition | Operational Action Trigger |
 | :--- | :--- | :--- |
 | **Effective Cost per Completed Workflow** | $\frac{\text{Total Tenant Token Spend}}{\text{Successful Workflow Completions}}$ | Identifies prompt bloat or retry loops introduced by a specific release. |
 | **Prefix Cache Efficiency Ratio** | $\frac{\text{Cached Read Tokens}}{\text{Total Input Tokens}}$ | Flags teams violating the 3-block prompt contract (target $\ge 75\%$). |
@@ -190,7 +177,7 @@ Where:
 
 ---
 
-## 9. Verification Commands
+## 8. Verification Commands
 
 ```bash
 # Run 100% deterministic benchmark harness ($0.00 external API spend)

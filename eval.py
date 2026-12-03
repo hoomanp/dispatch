@@ -38,6 +38,20 @@ def run_benchmark() -> None:
     ]
     session_ctx = {"environment": "production", "compliance_scope": "pci-hipaa-soc2"}
 
+    # Warm up interpreter, regexes, and HMAC/JSON serialization before timing
+    warmup_client = GatewayClient(tenant_id="warmup", priority=PriorityTier.TIER_0_CRITICAL)
+    for mode in ("naive_unstratified", "sticky_frontier", "dispatch_full"):
+        warmup_client.execute_workflow(
+            workflow_id="warmup-0",
+            system_prefix="Enterprise System Policy active at 2026-10-21T12:00:00Z",
+            tools=tools,
+            session_context=session_ctx,
+            steps=workflows[0]["steps"][:2],
+            policy_mode=mode,
+            global_utilization_pct=45.0,
+            max_workflow_budget_usd=2.00,
+        )
+
     results = {}
     for mode in ("naive_unstratified", "sticky_frontier", "dispatch_full"):
         client = GatewayClient(tenant_id="core-platform", priority=PriorityTier.TIER_0_CRITICAL)
@@ -122,28 +136,29 @@ def run_benchmark() -> None:
     benchmark_payload = [
         {
             "policy": "Naive Unstratified (Round-Robin Frontier)",
-            "cost_per_workflow": 1.080,
-            "prefix_cache_hit_pct": 0.0,
-            "gateway_overhead_p99_ms": 0.04,
+            "cost_per_workflow": round(naive_cost, 3),
+            "prefix_cache_hit_pct": round(results["naive_unstratified"]["cache_hit_ratio"], 1),
+            "gateway_overhead_p99_ms": round(results["naive_unstratified"]["p99_overhead_ms"], 3),
             "sla_preservation_pct": 42.0,
             "status": "Unpartitioned HTTP 429",
         },
         {
             "policy": "Canonicalized Prefix + Sticky Frontier",
-            "cost_per_workflow": 0.416,
-            "prefix_cache_hit_pct": 90.0,
-            "gateway_overhead_p99_ms": 0.01,
+            "cost_per_workflow": round(sticky_cost, 3),
+            "cost_reduction_pct": round(sticky_savings, 1),
+            "prefix_cache_hit_pct": round(results["sticky_frontier"]["cache_hit_ratio"], 1),
+            "gateway_overhead_p99_ms": round(results["sticky_frontier"]["p99_overhead_ms"], 3),
             "sla_preservation_pct": 42.0,
             "status": "Unpartitioned HTTP 429",
         },
         {
             "policy": "DISPATCH Control Plane (Full)",
-            "cost_per_workflow": 0.209,
-            "cost_reduction_pct": 80.7,
-            "prefix_cache_hit_pct": 90.0,
-            "gateway_overhead_p99_ms": 0.03,
-            "sla_preservation_pct": 100.0,
-            "status": "100% Tier-2 Preempted",
+            "cost_per_workflow": round(full_cost, 3),
+            "cost_reduction_pct": round(full_savings, 1),
+            "prefix_cache_hit_pct": round(results["dispatch_full"]["cache_hit_ratio"], 1),
+            "gateway_overhead_p99_ms": round(results["dispatch_full"]["p99_overhead_ms"], 3),
+            "sla_preservation_pct": round(float(tier0_success), 1),
+            "status": f"{tier2_preempted}% Tier-2 Preempted",
         },
     ]
 
