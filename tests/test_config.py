@@ -83,3 +83,42 @@ def test_autonomy_ceilings_valid():
     for action, level in AUT["actions"].items():
         assert level in ("autonomous", "approval", "forbidden"), \
             f"{action}: invalid level {level}"
+
+
+# ── LiteLLM image pin (Dec 18, 2026 advisories) ───────────────────
+# GHSA-6g5v-v6mm-qqfv, GHSA-w3rf-r5cc-8jcg, GHSA-9wxp-g93x-vmcv and
+# GHSA-p8hg-wgxh-3m7x share these affected ranges; fixed in 1.108.33,
+# 1.112.9, 1.113.7 and 1.114.1.
+LITELLM_AFFECTED = [
+    ((0, 0, 0), (1, 108, 33)),
+    ((1, 109, 0), (1, 112, 9)),
+    ((1, 113, 0), (1, 113, 7)),
+    ((1, 114, 0), (1, 114, 1)),
+]
+
+
+def _litellm_image():
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    return compose["services"]["litellm"]["image"]
+
+
+def test_litellm_image_pinned_by_version_and_digest():
+    image = _litellm_image()
+    assert "@sha256:" in image, f"litellm image not pinned by digest: {image}"
+    tag = image.split("@")[0].rsplit(":", 1)[1]
+    assert tag.startswith("v") and tag[1:].count(".") == 2, \
+        f"litellm image must use a release tag like v1.114.1, got {tag!r}"
+
+
+def test_litellm_image_outside_advisory_ranges():
+    tag = _litellm_image().split("@")[0].rsplit(":", 1)[1]
+    version = tuple(int(p) for p in tag[1:].split("."))
+    for lo, hi in LITELLM_AFFECTED:
+        assert not (lo <= version < hi), \
+            f"litellm {tag} is in an affected range {lo}..{hi} (exclusive)"
+
+
+def test_body_parsing_fix_not_disabled():
+    # Setting this to false re-opens GHSA-6g5v-v6mm-qqfv.
+    gs = CFG.get("general_settings") or {}
+    assert gs.get("parse_request_body_like_route", True) is not False

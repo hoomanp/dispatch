@@ -1,6 +1,8 @@
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-latest
+    # Pinned: v1.114.1 fixes the Dec 18, 2026 proxy advisories (GHSA-6g5v-v6mm-qqfv
+    # and three more). Do not go back to main-latest; bump tag and digest together.
+    image: ghcr.io/berriai/litellm:v1.114.1@sha256:978a6546f3789c5632eed2416c3fd9e908632d7ce330ab9ba3d48fe1022029d6
     container_name: dispatch-litellm
     restart: unless-stopped
     ports: ["4000:4000"]
